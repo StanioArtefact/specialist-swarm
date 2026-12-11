@@ -1,2 +1,9 @@
-anthropic>=0.40.0
-python-dotenv>=1.0.0
+# Mirror of pyproject.toml for pip users. With uv: `uv sync`.
+anthropic>=2.20.0
+cryptography>=51.0.1
+feedparser>=6.0.14
+httpx>=0.29.0
+keyring>=25.7.0
+python-dotenv>=1.2.4
+streamlit>=1.68.0
+# dev: pytest>=9.2.0

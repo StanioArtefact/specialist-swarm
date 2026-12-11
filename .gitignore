@@ -1,0 +1,16 @@
+# Données personnelles : ne jamais committer
+.vault/
+criteria.json
+suivi.csv
+outputs/
+.env
+.specialist_ids.json
+.coordinator_id
+.environment_id
+.skill_ids.json
+.last_session_id
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,23 @@
+[project]
+name = "specialist-swarm"
+version = "0.1.0"
+description = "Multi-agent job search assistant: finds postings, scores them, prepares application files. You review and send."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.20.0",
+    "cryptography>=51.0.1",
+    "feedparser>=6.0.14",
+    "httpx>=0.29.0",
+    "keyring>=25.7.0",
+    "python-dotenv>=1.2.4",
+    "streamlit>=1.68.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

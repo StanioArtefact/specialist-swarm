@@ -6,8 +6,8 @@ Uses `files_from_dir` (from anthropic.lib) to package the skill directory.
 Each skill bundle must contain a SKILL.md at its root with proper YAML
 frontmatter (`name` and `description`).
 
-Usage:
-    python upload_skills.py
+Usage (from any directory):
+    python tools/upload_skills.py
 """
 
 import json
@@ -18,11 +18,17 @@ from anthropic import Anthropic
 from anthropic.lib import files_from_dir
 
 
-# Map skill directory name → specialist key that should get it
+ROOT = Path(__file__).resolve().parents[1]
+SKILLS_DIR = ROOT / "skills"
+SPECIALIST_IDS_PATH = ROOT / ".specialist_ids.json"
+SKILL_IDS_PATH = ROOT / ".skill_ids.json"
+
+# Map skill directory name -> specialist key that should get it
 SKILL_TO_SPECIALIST = {
-    "pricing-playbook": "pricing",
-    "legal-checklist":  "legal",
-    "competitive-intel": "competitive",
+    "scoring-grid": "evaluator",
+    "cv-tailoring": "writer",
+    "company-brief": "investigator",
+    "critic-checklist": "critic",
 }
 
 
@@ -30,7 +36,7 @@ def main() -> None:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise SystemExit("Set ANTHROPIC_API_KEY before running.")
 
-    specialist_ids_path = Path(".specialist_ids.json")
+    specialist_ids_path = SPECIALIST_IDS_PATH
     if not specialist_ids_path.exists():
         raise SystemExit("Run create_specialists.py first.")
     specialist_ids = json.loads(specialist_ids_path.read_text())
@@ -48,9 +54,9 @@ def main() -> None:
     uploaded: dict[str, str] = {}
 
     for skill_name, specialist_key in SKILL_TO_SPECIALIST.items():
-        skill_dir = Path("skills") / skill_name
+        skill_dir = SKILLS_DIR / skill_name
         if not (skill_dir / "SKILL.md").exists():
-            print(f"  Skipping {skill_name} — no SKILL.md found")
+            print(f"  Skipping {skill_name}: no SKILL.md found")
             continue
 
         display_title = skill_name.replace("-", " ").title()
@@ -80,7 +86,7 @@ def main() -> None:
             s.get("skill_id") == skill_id for s in (current.skills or [])
         )
         if already_attached:
-            print(f"  already attached ✓ (skipping)")
+            print(f"  already attached (skipping)")
             continue
 
         new_skills = list(current.skills or []) + [
@@ -91,11 +97,11 @@ def main() -> None:
             version=current.version,
             skills=new_skills,
         )
-        print(f"  attached ✓")
+        print(f"  attached")
 
-    Path(".skill_ids.json").write_text(json.dumps(uploaded, indent=2))
+    SKILL_IDS_PATH.write_text(json.dumps(uploaded, indent=2))
     print(f"\nUploaded {len(uploaded)} skills and attached them to specialists.")
-    print("Next: python run_deal_desk.py")
+    print("Next: python create_coordinator.py")
 
 
 if __name__ == "__main__":
