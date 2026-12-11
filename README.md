@@ -1,83 +1,76 @@
-# Option 3 — Specialist Swarm
+# Job Search Swarm
 
-**Concept landed:** Skills, plugins & sub-agents
-**Tech:** [Claude Managed Agents multi-agent](https://platform.claude.com/docs/en/managed-agents/multi-agent) + [custom Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) + the pre-built [docx skill](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/quickstart)
-**Time:** 60 minutes
-**Output:** A coordinator agent that fans work out to 3-5 specialist sub-agents, each with its own skills, that assemble a real branded Word document.
+A coordinator agent plus six specialist sub-agents (Scout, Evaluator, Sorter, Investigator, Writer, Critic) on Claude Managed Agents. It finds job postings, scores them against your CV, researches the employers and prepares application files. **You review, choose and send them yourself: the tool never sends anything.**
 
-## The pitch
+## Status
 
-This is the architecture that wins the next $50M transformation deal: **coordinator + specialists + skills**. It maps directly to how every services firm structures real work. A senior partner orchestrates; specialists (legal, pricing, technical) own their lanes; the senior partner synthesises and delivers.
+| Part                                                                          | State                                                                                  |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Local app (Streamlit), **Demo mode**                                          | Works, tested end to end with fictional data and simulated agents                      |
+| Vault, consent, anonymizer, PII checks, selection rules, tracker, review gate | Implemented and tested                                                                 |
+| Collectors (France Travail, Adzuna, RSS, career pages, JobSpy)                | Implemented, tested against mocked responses only. **Never run against the live APIs** |
+| Agents and skills (definitions, upload scripts)                               | Written, **never created on a real workspace**                                         |
+| **Live mode** (real agents)                                                   | **Not validated.** First real run expected to need adjustments                         |
 
-You're going to build exactly that, in 60 minutes, around a Deal Desk scenario. Drop an RFP in, get a branded response doc out, watch the parallelism happen in real time on the events stream.
+## How it works
 
-## Setup (5 min)
+One phase per step, with the human decisions enforced **in code**, not in prompts:
 
-You need a workspace API key on the Console (multi-agent is currently in research preview — your workspace may need to be granted access).
+1. **Criteria**: you define the search.
+2. **CV**: you give explicit consent; the CV is stored encrypted locally (AES-256-GCM, key in the OS keychain); your identity (name, email, phone, address, profile links) is replaced by placeholders; you validate the anonymized master CV.
+3. **Search**: collect, score (the Evaluator rates, code computes totals), hard filters in code (threshold, dealbreakers, excluded employers), Sorter ranks, top N.
+4. **Applications**: company brief, three CV versions (A/B/C) with a before/after table, a Critic check. The app shows the risks first, then the change tables; you must confirm you read them, and a version with a blocking issue needs an explicit override.
+5. **Tracking**: `suivi.csv` with the follow-up date at D+7.
+
+Anything sent to an AI service is checked for personal identifiers first (fail closed). Real identity is put back locally, only in the documents you download.
+
+## Quick start (Demo, no API key)
 
 ```bash
-cd 03-specialist-swarm
-pip install -r requirements.txt
-export ANTHROPIC_API_KEY="sk-ant-..."
+uv sync
+uv run streamlit run app/streamlit_app.py
 ```
 
-## Pick a scenario card
+Open http://localhost:8501, pick **Demo**, load the sample CV. The first CV analysis creates a key named `job-search-swarm` in your OS keychain.
 
-Three cards in [`scenario-cards.md`](./scenario-cards.md). Each gives you a coordinator + a different roster of specialists. Pick one. Different teams should pick different cards.
+## Live mode
 
-## Core build (25 min)
+1. `cp .env.example .env` and fill in `ANTHROPIC_API_KEY`, France Travail (`FRANCE_TRAVAIL_CLIENT_ID`/`_SECRET`) and Adzuna (`ADZUNA_APP_ID`/`_KEY`) credentials. Multi-agent on Managed Agents is a research preview: your workspace may need access.
+2. Create the cloud resources, in this order:
+   ```bash
+   uv run python create_specialists.py
+   uv run python tools/upload_skills.py
+   uv run python create_coordinator.py
+   uv run python tools/setup_environment.py
+   ```
+3. Start the app and choose **Live**.
 
-1. **Create the specialists.** Run `python create_specialists.py`. This creates 3-4 sub-agents (Pricing, Legal, Technical Fit, Competitive) and saves their IDs to `.specialist_ids.json`.
+Model IDs in `create_specialists.py` / `create_coordinator.py` should be checked against your workspace.
 
-2. **Create the coordinator.** Run `python create_coordinator.py`. This creates the coordinator agent with `multiagent: coordinator` config, listing the specialists in its callable roster.
-
-3. **Upload the skills.** Run `python upload_skills.py`. This packages the custom skills in `skills/` and uploads them via the Skills API. Each specialist gets the skill that matches its domain.
-
-4. **Run the deal.** Run `python run_deal_desk.py`. This:
-   - Uploads the synthetic RFP (`synthetic-data/rfp-acme-corp.md`) as a file
-   - Starts a session against the coordinator
-   - Asks the coordinator to produce a full proposal response
-   - Streams the events so you can watch the parallel thread fan-out
-   - Saves the final docx to `outputs/proposal-response.docx`
-
-By minute 30 you have a Word document in `outputs/`, generated by a coordinator + specialists who each used their own skill.
-
-## Stretch goals (20 min)
-
-See [`stretch-goals.md`](./stretch-goals.md). The big ones:
-
-- **Custom firm-voice skill** — codify your own firm's voice (every services firm has one)
-- **Critic sub-agent** — add a fifth agent that reviews the coordinator's draft before it's finalised
-- **Memory across deals** — coordinator remembers past wins and re-uses the right ones
-- **Synthetic MCP for past wins** — wire up a fake CRM to the pricing specialist
-
-## Two-minute demo
-
-Two-monitor setup:
-- **Monitor 1:** the events stream from the coordinator session, scrolling. You'll see `session.thread_created` × 4, parallel `running`, then `agent.thread_message_received` flowing back. The visible parallelism IS the demo.
-- **Monitor 2:** open `outputs/proposal-response.docx`. Real document, branded, ready to send.
-
-Narrate the events stream while it runs. The room will get it.
-
-## What's in this folder
+## Layout
 
 ```
-03-specialist-swarm/
-├── README.md
-├── scenario-cards.md
-├── stretch-goals.md
-├── requirements.txt
-├── create_specialists.py          (creates the sub-agents)
-├── create_coordinator.py          (creates the coordinator)
-├── upload_skills.py               (uploads custom skills via Skills API)
-├── run_deal_desk.py               (runs the full swarm against an RFP)
-├── stretch_critic_subagent.py     (stretch: critic agent)
-├── skills/                        (custom skills, one per specialist)
-│   ├── pricing-playbook/SKILL.md
-│   ├── legal-checklist/SKILL.md
-│   └── competitive-intel/SKILL.md
-└── synthetic-data/
-    ├── rfp-acme-corp.md           (the RFP that triggers the swarm)
-    ├── past-wins.json             (used by pricing specialist)
-    └── product-overview.md        (used by technical specialist)
+app/                  Streamlit UI, pipeline (phases + decision points), backends (demo / live)
+tools/                vault, anonymizer, pii_check, selection, tracker, review_gate, config
+tools/collectors/     France Travail, Adzuna, RSS, career pages (JSON-LD), JobSpy (off by default)
+skills/               scoring-grid, cv-tailoring, company-brief, critic-checklist
+.claude/              project hook that blocks CV-like files containing personal identifiers
+create_*.py           create the agents on Managed Agents
+tests/                pytest suite
 ```
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+## Privacy and safety rules
+
+- CV and master CV live only in the local encrypted vault; retention 90 days by default; "Delete all my data" in the app.
+- Nothing personal is committed: `.vault/`, `criteria.json`, `suivi.csv`, `outputs/`, `.env` and agent ID files are git-ignored.
+- JobSpy (LinkedIn, Indeed) is off unless you accept the warning; guest mode, low volume, stops at the first 429.
+- No agent has any way to send or submit an application.
+- Name detection is not pattern-based: give your name so it can be anonymized.
+
+See `CLAUDE.md` for the project conventions (all code in English).
